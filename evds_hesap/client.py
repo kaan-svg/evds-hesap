@@ -1,0 +1,142 @@
+"""EVDS3 web servis istemcisi.
+
+- Adres: https://evds3.tcmb.gov.tr/igmevdsms-dis/series=KOD1-KOD2&startDate=GG-AA-YYYY&endDate=...&type=json
+  (parametreler '?' olmadan, doğrudan adrese eklenir)
+- API anahtarı yalnızca 'key' HTTP başlığında gönderilir; adreste, logda ya da hata mesajında asla görünmez.
+- Ağ isteği 'fetch' fonksiyonuyla yapılır; testlerde sahte bir fetch verilir, internet gerekmez.
+"""
+import json
+import os
+import re
+import urllib.error
+import urllib.request
+from datetime import date, datetime, timedelta, timezone
+
+import pandas as pd
+
+BASE_URL = "https://evds3.tcmb.gov.tr/igmevdsms-dis"
+SOURCE = "TCMB EVDS (evds3.tcmb.gov.tr)"
+
+
+class EvdsError(Exception):
+    """EVDS'den veri alınamadı. Mesaj kullanıcıya gösterilebilir; anahtar içermez."""
+
+
+def _ddmmyyyy(d):
+    if isinstance(d, str):
+        d = pd.Timestamp(d)
+    return d.strftime("%d-%m-%Y")
+
+
+def build_url(codes, start, end, base_url=BASE_URL, frequency=None, aggregation=None):
+    if isinstance(codes, str):
+        codes = [codes]
+    if not codes:
+        raise ValueError("en az bir seri kodu gerekli")
+    for c in codes:
+        if not re.fullmatch(r"[A-Za-z0-9_.]+", c):
+            raise ValueError(f"geçersiz seri kodu: {c!r}")
+    parts = [f"series={'-'.join(codes)}", f"startDate={_ddmmyyyy(start)}", f"endDate={_ddmmyyyy(end)}", "type=json"]
+    if frequency is not None:
+        parts.append(f"frequency={int(frequency)}")
+    if aggregation is not None:
+        parts.append(f"aggregationTypes={'-'.join([aggregation] * len(codes))}")
+    return base_url.rstrip("/") + "/" + "&".join(parts)
+
+
+def urllib_fetch(url, headers, timeout=30):
+    """Gerçek HTTP isteği. (status, content_type, body_text) döndürür."""
+    req = urllib.request.Request(url, headers=headers)
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            return r.status, r.headers.get("Content-Type", ""), r.read().decode("utf-8", "replace")
+    except urllib.error.HTTPError as e:
+        return e.code, e.headers.get("Content-Type", "") if e.headers else "", e.read().decode("utf-8", "replace")
+    except urllib.error.URLError as e:
+        raise EvdsError(f"EVDS'ye bağlanılamadı: {e.reason}") from None
+
+
+# ---------- yanıt ayrıştırma ----------
+
+_PATTERNS = [
+    (re.compile(r"^(\d{2})-(\d{2})-(\d{4})$"), lambda m: date(int(m[3]), int(m[2]), int(m[1]))),     # günlük 02-01-2023
+    (re.compile(r"^(\d{4})-(\d{1,2})$"), lambda m: date(int(m[1]), int(m[2]), 1)),                     # aylık 2023-1
+    (re.compile(r"^(\d{4})-Q([1-4])$"), lambda m: date(int(m[1]), 3 * int(m[2]) - 2, 1)),              # çeyreklik
+    (re.compile(r"^(\d{4})$"), lambda m: date(int(m[1]), 1, 1)),                                        # yıllık
+]
+
+
+def parse_date(text, unixtime=None):
+    text = str(text).strip()
+    for pat, conv in _PATTERNS:
+        m = pat.match(text)
+        if m:
+            return conv(m)
+    if unixtime is not None:
+        raw = unixtime.get("$numberLong") if isinstance(unixtime, dict) else unixtime
+        try:
+            # EVDS zaman damgası Türkiye saatiyle gece yarısı
+            return datetime.fromtimestamp(int(raw), tz=timezone(timedelta(hours=3))).date()
+        except (TypeError, ValueError):
+            pass
+    raise EvdsError(f"tanınmayan tarih biçimi: {text!r}")
+
+
+def _to_float(v):
+    if v is None:
+        return float("nan")
+    if isinstance(v, (int, float)):
+        return float(v)
+    s = str(v).strip()
+    if s == "" or s.lower() in ("null", "nan", "nd"):
+        return float("nan")
+    return float(s.replace(",", "."))
+
+
+def parse_response(body, codes):
+    """EVDS json yanıtını DataFrame'e çevirir: indeks tarih, sütunlar seri kodları (noktalı yazım)."""
+    if isinstance(codes, str):
+        codes = [codes]
+    try:
+        data = json.loads(body)
+    except json.JSONDecodeError:
+        start = body.lstrip()[:15].lower()
+        if start.startswith("<!doctype") or start.startswith("<html"):
+            raise EvdsError("EVDS veri yerine bir web sayfası döndürdü. Adres eski (evds2) ya da servis değişmiş olabilir.") from None
+        raise EvdsError("EVDS yanıtı json değil.") from None
+    items = data.get("items") if isinstance(data, dict) else None
+    if items is None:
+        raise EvdsError(f"EVDS yanıtında 'items' yok: {str(data)[:200]}")
+    rows = {}
+    for it in items:
+        d = parse_date(it.get("Tarih"), it.get("UNIXTIME"))
+        row = {}
+        for c in codes:
+            key = c.replace(".", "_")
+            row[c] = _to_float(it.get(key, it.get(c)))
+        rows[d] = row
+    df = pd.DataFrame.from_dict(rows, orient="index", columns=codes)
+    df.index = pd.DatetimeIndex(df.index, name="tarih")
+    return df.sort_index()
+
+
+class EvdsClient:
+    def __init__(self, api_key=None, base_url=None, fetch=urllib_fetch):
+        self.api_key = api_key if api_key is not None else os.environ.get("EVDS_API_KEY", "")
+        self.base_url = base_url or os.environ.get("EVDS_BASE_URL", BASE_URL)
+        self.fetch = fetch
+
+    def get_series(self, codes, start, end, frequency=None, aggregation=None):
+        if not self.api_key:
+            raise EvdsError("EVDS API anahtarı yok. EVDS_API_KEY ortam değişkenini ayarlayın (evds3.tcmb.gov.tr > Profil).")
+        if isinstance(codes, str):
+            codes = [codes]
+        url = build_url(codes, start, end, self.base_url, frequency, aggregation)
+        status, ctype, body = self.fetch(url, {"key": self.api_key, "Accept": "application/json"})
+        if status in (401, 403):
+            raise EvdsError("EVDS isteği reddetti (403). API anahtarı geçersiz ya da eksik olabilir.")
+        if status == 404:
+            raise EvdsError("EVDS adresi bulunamadı (404). Servis adresi değişmiş olabilir.")
+        if status >= 400:
+            raise EvdsError(f"EVDS hata döndürdü: HTTP {status}.")
+        return parse_response(body, codes)
