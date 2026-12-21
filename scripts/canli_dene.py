@@ -17,7 +17,7 @@ USD = "TP.DK.USD.A.YTL"
 
 
 def main(argv):
-    tufe = argv[0] if argv else "TP.FG.J0"
+    tufe = argv[0] if argv else "TP.TUKFIY2025.GENEL"
     c = EvdsClient()
     end = date.today()
     try:

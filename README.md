@@ -20,3 +20,9 @@ Tests need no internet and no API key. For live data, get a free EVDS API key an
 export EVDS_API_KEY=...
 python scripts/canli_dene.py
 ```
+
+## Notes
+
+- CPI: TÜİK moved the CPI base year to 2025=100 with the January 2026 data. The old series
+  `TP.FG.J0` (2003=100) is archived and ends in January 2026. Use `TP.TUKFIY2025.GENEL`
+  (2025=100, from January 2005). Checked against live EVDS data on 21 December 2026.
