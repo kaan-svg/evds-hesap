@@ -11,7 +11,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from evds_hesap.client import EvdsClient, EvdsError  # noqa: E402
-from evds_hesap.hesap import enflasyon_duzelt  # noqa: E402
+from evds_hesap.hesap import dolar_mi_tl_mi, enflasyon_duzelt  # noqa: E402
 
 USD = "TP.DK.USD.A.YTL"
 
@@ -35,6 +35,12 @@ def main(argv):
     r = enflasyon_duzelt(1000, s.index[0], s.index[-1], s, tufe)
     print(r.aciklama)
     for n in r.notlar:
+        print("Not:", n)
+    # Ocak 2024'te 100.000 TL: TL mi dolar mı?
+    usd_long = c.get_series(USD, date(2024, 1, 1), end)[USD]
+    k = dolar_mi_tl_mi(100_000, "2024-01-02", end, usd_long, s, USD, tufe)
+    print("\n" + k.aciklama)
+    for n in k.notlar:
         print("Not:", n)
     return 0
 

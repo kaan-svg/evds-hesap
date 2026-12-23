@@ -9,7 +9,7 @@ IDX = pd.Series([100 * 1.1 ** i for i in range(15)],
 
 
 def test_inflation_adjust_hand_example():
-    r = enflasyon_duzelt(1000, "2023-01-15", "2023-03-20", IDX)   # mid-month -> month index
+    r = enflasyon_duzelt(1000, "2023-01-15", "2023-03-20", IDX, bugun="2024-04-10")   # mid-month -> month index
     assert r.deger == pytest.approx(1000 * 1.21)
     assert r.kullanilan["2023-01"] == pytest.approx(100)
     assert r.kullanilan["2023-03"] == pytest.approx(121)
@@ -22,9 +22,9 @@ def test_inflation_adjust_backwards():
 
 
 def test_target_after_last_month_uses_latest_with_note():
-    r = enflasyon_duzelt(1000, "2023-01-01", "2024-12-01", IDX)
+    r = enflasyon_duzelt(1000, "2023-01-01", "2024-12-01", IDX, bugun="2024-04-10")
     assert r.deger == pytest.approx(1000 * 1.1 ** 14)
-    assert "henüz yok" in r.notlar[0] and "2024-03" in r.notlar[0]
+    assert len(r.notlar) == 1 and "henüz yok" in r.notlar[0] and "2024-03" in r.notlar[0]
 
 
 def test_start_month_missing_is_an_error():

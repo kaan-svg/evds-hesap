@@ -120,9 +120,27 @@ def parse_response(body, codes):
     return df.sort_index()
 
 
+def read_env_file(path=".env"):
+    """Basit .env okuyucu: ANAHTAR=değer satırları. Yoksa boş sözlük."""
+    out = {}
+    try:
+        with open(path, encoding="utf-8") as f:
+            for line in f:
+                line = line.strip()
+                if not line or line.startswith("#") or "=" not in line:
+                    continue
+                k, v = line.split("=", 1)
+                out[k.strip()] = v.strip().strip('"').strip("'")
+    except FileNotFoundError:
+        pass
+    return out
+
+
 class EvdsClient:
-    def __init__(self, api_key=None, base_url=None, fetch=urllib_fetch):
-        self.api_key = api_key if api_key is not None else os.environ.get("EVDS_API_KEY", "")
+    def __init__(self, api_key=None, base_url=None, fetch=urllib_fetch, env_file=".env"):
+        if api_key is None:
+            api_key = os.environ.get("EVDS_API_KEY") or read_env_file(env_file).get("EVDS_API_KEY", "")
+        self.api_key = api_key
         self.base_url = base_url or os.environ.get("EVDS_BASE_URL", BASE_URL)
         self.fetch = fetch
 
