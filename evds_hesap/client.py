@@ -15,6 +15,8 @@ from datetime import date, datetime, timedelta, timezone
 import pandas as pd
 
 BASE_URL = "https://evds3.tcmb.gov.tr/igmevdsms-dis"
+ROW_LIMIT = 1000          # EVDS bir yanıtta en fazla bu kadar satır döndürür ve aralığın BAŞINI keser (21.12.2026'da doğrulandı)
+CHUNK_DAYS = 365          # uzun aralıklar bu uzunlukta parçalara bölünür; günlük veride bile 1000'in altında kalır
 SOURCE = "TCMB EVDS (evds3.tcmb.gov.tr)"
 
 
@@ -94,7 +96,8 @@ def _to_float(v):
 
 
 def parse_response(body, codes):
-    """EVDS json yanıtını DataFrame'e çevirir: indeks tarih, sütunlar seri kodları (noktalı yazım)."""
+    """EVDS json yanıtını DataFrame'e çevirir: indeks tarih, sütunlar seri kodları (noktalı yazım).
+    Yanıt ROW_LIMIT kadar satır içeriyorsa kesilmiş olabilir; df.attrs['kesilmis_olabilir'] = True."""
     if isinstance(codes, str):
         codes = [codes]
     try:
@@ -117,7 +120,24 @@ def parse_response(body, codes):
         rows[d] = row
     df = pd.DataFrame.from_dict(rows, orient="index", columns=codes)
     df.index = pd.DatetimeIndex(df.index, name="tarih")
-    return df.sort_index()
+    df = df.sort_index()
+    df.attrs["kesilmis_olabilir"] = len(items) >= ROW_LIMIT
+    return df
+
+
+def date_chunks(start, end, days=None):
+    """[start, end] aralığını en fazla 'days' (varsayılan CHUNK_DAYS) günlük, çakışmayan parçalara böler."""
+    days = days or CHUNK_DAYS
+    start, end = pd.Timestamp(start).normalize(), pd.Timestamp(end).normalize()
+    if end < start:
+        raise ValueError("bitiş tarihi başlangıçtan önce")
+    out = []
+    a = start
+    while a <= end:
+        b = min(a + pd.Timedelta(days=days - 1), end)
+        out.append((a, b))
+        a = b + pd.Timedelta(days=1)
+    return out
 
 
 def read_env_file(path=".env"):
@@ -149,6 +169,16 @@ class EvdsClient:
             raise EvdsError("EVDS API anahtarı yok. EVDS_API_KEY ortam değişkenini ayarlayın (evds3.tcmb.gov.tr > Profil).")
         if isinstance(codes, str):
             codes = [codes]
+        parts = [self._one(codes, a, b, frequency, aggregation) for a, b in date_chunks(start, end)]
+        df = pd.concat(parts)
+        df = df[~df.index.duplicated(keep="last")].sort_index()
+        df.attrs["kesilmis_olabilir"] = any(p.attrs.get("kesilmis_olabilir") for p in parts)
+        if df.attrs["kesilmis_olabilir"]:
+            raise EvdsError(f"EVDS yanıtı {ROW_LIMIT} satır sınırına ulaştı; veri eksik olabilir. "
+                            "Daha kısa bir aralık ya da daha seyrek bir sıklık deneyin.")
+        return df
+
+    def _one(self, codes, start, end, frequency, aggregation):
         url = build_url(codes, start, end, self.base_url, frequency, aggregation)
         status, ctype, body = self.fetch(url, {"key": self.api_key, "Accept": "application/json"})
         if status in (401, 403):
