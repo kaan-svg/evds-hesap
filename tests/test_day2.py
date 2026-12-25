@@ -54,3 +54,13 @@ def test_weekend_uses_previous_rate_with_note():
 def test_no_rate_before_start():
     with pytest.raises(ValueError, match="kur yok"):
         dolar_mi_tl_mi(1000, "2022-12-30", "2023-03-03", KUR, IDX)
+
+
+def test_project_env_found_from_other_folder(tmp_path, monkeypatch):
+    import evds_hesap.client as client
+    proj = tmp_path / "proje.env"
+    proj.write_text("EVDS_API_KEY=PROJ\n", encoding="utf-8")
+    monkeypatch.setattr(client, "PROJECT_ENV", proj)
+    assert EvdsClient().api_key == "PROJ"            # çalışılan klasörde .env yok
+    (tmp_path / ".env").write_text("EVDS_API_KEY=CWD\n", encoding="utf-8")
+    assert EvdsClient().api_key == "CWD"             # çalışılan klasördeki önce gelir

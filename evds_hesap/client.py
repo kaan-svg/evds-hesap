@@ -11,6 +11,7 @@ import re
 import urllib.error
 import urllib.request
 from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
 
 import pandas as pd
 
@@ -156,10 +157,20 @@ def read_env_file(path=".env"):
     return out
 
 
+PROJECT_ENV = Path(__file__).resolve().parent.parent / ".env"
+
+
 class EvdsClient:
-    def __init__(self, api_key=None, base_url=None, fetch=urllib_fetch, env_file=".env"):
+    def __init__(self, api_key=None, base_url=None, fetch=urllib_fetch, env_file=None):
         if api_key is None:
-            api_key = os.environ.get("EVDS_API_KEY") or read_env_file(env_file).get("EVDS_API_KEY", "")
+            # Sıra: ortam değişkeni, verilen dosya ya da çalışılan klasördeki .env, proje klasöründeki .env
+            # (MCP sunucusu başka bir klasörden başlatılsa da anahtarı bulsun diye)
+            files = [env_file] if env_file else [".env", PROJECT_ENV]
+            api_key = os.environ.get("EVDS_API_KEY", "")
+            for f in files:
+                if api_key:
+                    break
+                api_key = read_env_file(f).get("EVDS_API_KEY", "")
         self.api_key = api_key
         self.base_url = base_url or os.environ.get("EVDS_BASE_URL", BASE_URL)
         self.fetch = fetch
