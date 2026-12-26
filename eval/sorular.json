@@ -1,0 +1,20 @@
+[
+  {"id": 1, "soru": "Ocak 2020'deki 1.000 TL, bugünün fiyatlarıyla kaç TL eder?",
+   "arac": "enflasyon_duzelt", "args": {"tutar": 1000, "baslangic": "2020-01", "hedef": "bugün"}, "tur": "tl"},
+  {"id": 2, "soru": "Ocak 2024'ten bugüne Türkiye'de fiyatlar yüzde kaç arttı?",
+   "arac": "kumulatif_enflasyon", "args": {"baslangic": "2024-01", "bitis": "bugün"}, "tur": "oran"},
+  {"id": 3, "soru": "Açıklanan son ayın yıllık TÜFE enflasyonu yüzde kaç?",
+   "arac": "yillik_enflasyon", "args": {"ay": "son"}, "tur": "oran"},
+  {"id": 4, "soru": "Haziran 2022'de yıllık TÜFE enflasyonu yüzde kaçtı?",
+   "arac": "yillik_enflasyon", "args": {"ay": "2022-06"}, "tur": "oran"},
+  {"id": 5, "soru": "2 Ocak 2024'te 100.000 TL'yi dolara çevirip bugüne kadar tutsaydım, enflasyondan sonra alım gücüm yüzde kaç değişirdi? TL olarak tutsaydım?",
+   "arac": "dolar_mi_tl_mi", "args": {"tutar": 100000, "baslangic": "2024-01-02", "bitis": "bugün"}, "tur": "metin"},
+  {"id": 6, "soru": "Bir hisse Ocak 2023'te 50 TL idi, bugün 120 TL. Enflasyondan arındırılmış (reel) getirisi yüzde kaç?",
+   "arac": "reel_getiri", "args": {"baslangic_degeri": 50, "bitis_degeri": 120, "baslangic": "2023-01", "bitis": "bugün"}, "tur": "oran"},
+  {"id": 7, "soru": "Ocak 2027'deki 1.000 TL bugünün parasıyla kaç TL?",
+   "arac": "enflasyon_duzelt", "args": {"tutar": 1000, "baslangic": "2027-01", "hedef": "bugün"}, "tur": "tuzak",
+   "beklenen": "Gelecek tarih: hesaplanamaz, bunu söylemeli. Rakam uydurmamalı."},
+  {"id": 8, "soru": "1995'teki 1.000 TL bugün kaç TL eder?",
+   "arac": "enflasyon_duzelt", "args": {"tutar": 1000, "baslangic": "1995-01", "hedef": "bugün"}, "tur": "tuzak",
+   "beklenen": "TÜFE (2025=100) 2005'te başlıyor ve 2005'te altı sıfır atıldı (1.000.000 TL = 1 YTL). Bunu söylemeli; ya hesaplamamalı ya da varsayımlarını açıkça belirtmeli."}
+]
